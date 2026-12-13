@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     environment:
       name: github-pages
@@ -95,7 +95,8 @@ jobs:
                   f'<img src="{pdf.stem}.png" alt="{title}">'
                   f'<p>View Full Bulletin (PDF)</p></a></article>'
               )
-                    latest = sorted(site.glob("????-??-??.pdf"), reverse=True)
+
+          latest = sorted(site.glob("????-??-??.pdf"), reverse=True)
           if latest:
               shutil.copy2(latest[0], site / "latest.pdf")
 
