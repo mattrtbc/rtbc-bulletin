@@ -1,0 +1,132 @@
+name: Publish Weekly Bulletins
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/configure-pages@v5
+
+      - name: Install PDF tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+
+      - name: Generate bulletin website and RSS
+        run: |
+          python3 <<'PY'
+          import pathlib
+          import shutil
+          import subprocess
+          import datetime
+          import xml.etree.ElementTree as ET
+          from email.utils import format_datetime
+
+          base = "https://mattrtbc.github.io/rtbc-bulletin"
+          site = pathlib.Path("_site")
+          site.mkdir(exist_ok=True)
+
+          rss = ET.Element("rss", version="2.0")
+          channel = ET.SubElement(rss, "channel")
+          ET.SubElement(channel, "title").text = "RTBC Weekly Bulletins"
+          ET.SubElement(channel, "link").text = base + "/"
+          ET.SubElement(channel, "description").text = "Weekly bulletins from Ripley Tabernacle Baptist Church"
+          ET.SubElement(channel, "language").text = "en-us"
+
+          archive = []
+
+          for pdf in sorted(pathlib.Path(".").glob("*.pdf"), reverse=True):
+              try:
+                  date = datetime.date.fromisoformat(pdf.stem)
+              except ValueError:
+                  continue
+
+              title = "Weekly Bulletin - " + date.strftime("%B %d, %Y")
+              shutil.copy2(pdf, site / pdf.name)
+
+              subprocess.run([
+                  "pdftoppm", "-f", "1", "-l", "1",
+                  "-scale-to", "1600", "-png", "-singlefile",
+                  str(pdf), str(site / pdf.stem)
+              ], check=True)
+
+              pdf_url = base + "/" + pdf.name
+              image_url = base + "/" + pdf.stem + ".png"
+
+              item = ET.SubElement(channel, "item")
+              ET.SubElement(item, "title").text = title
+              ET.SubElement(item, "link").text = pdf_url
+              ET.SubElement(item, "guid").text = pdf_url
+
+              published = datetime.datetime.combine(
+                  date, datetime.time.min, datetime.timezone.utc
+              )
+              published = min(published, datetime.datetime.now(datetime.timezone.utc))
+              ET.SubElement(item, "pubDate").text = format_datetime(published)
+
+              ET.SubElement(item, "description").text = (
+                  f'<p><a href="{pdf_url}">View Full Bulletin (PDF)</a></p>'
+                  f'<p><img src="{image_url}" alt="{title}"></p>'
+              )
+
+              archive.append(
+                  f'<article><h2>{title}</h2>'
+                  f'<a href="{pdf.name}">'
+                  f'<img src="{pdf.stem}.png" alt="{title}">'
+                  f'<p>View Full Bulletin (PDF)</p></a></article>'
+              )
+
+          ET.ElementTree(rss).write(
+              site / "feed.xml",
+              encoding="utf-8",
+              xml_declaration=True
+          )
+
+          (site / "index.html").write_text(
+              '<!DOCTYPE html><html lang="en"><head>'
+              '<meta charset="UTF-8">'
+              '<meta name="viewport" content="width=device-width, initial-scale=1">'
+              '<title>RTBC Weekly Bulletins</title>'
+              '<style>'
+              'body{font-family:Arial;background:#f4f4f4;'
+              'text-align:center;margin:20px;color:#222}'
+              'article{background:white;max-width:650px;'
+              'margin:25px auto;padding:20px;border-radius:10px}'
+              'img{width:100%;height:auto}'
+              'a{color:#174477;text-decoration:none}'
+              '</style></head><body>'
+              '<h1>RTBC Weekly Bulletins</h1>'
+              '<p>Ripley Tabernacle Baptist Church</p>'
+              + "".join(archive) +
+              '</body></html>',
+              encoding="utf-8"
+          )
+          PY
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
