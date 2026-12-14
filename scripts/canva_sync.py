@@ -15,7 +15,7 @@ ID=os.environ["CANVA_CLIENT_ID"]
 SECRET=os.environ["CANVA_CLIENT_SECRET"]
 REFRESH=os.environ["CANVA_REFRESH_TOKEN"]
 TODAY=dt.datetime.now(ZoneInfo("America/New_York")).date()
-PATTERN=re.compile(r"^(\\d{2}) Video (\\d{1,2})\\.(\\d{1,2})$",re.I)
+PATTERN=re.compile(r"^(\d{2}) Video (\d{1,2})\.(\d{1,2})$",re.I)
 
 def request(url, method="GET", payload=None, headers=None):
     h={"Accept":"application/json",**(headers or {})}
@@ -107,7 +107,7 @@ def main():
         if not names:raise RuntimeError("No PNG pages in export")
         pages=[]
         for n in names:
-            m=re.search(r"(\\d+)$",Path(n).stem)
+            m=re.search(r"(\d+)$",Path(n).stem)
             if not m:raise RuntimeError("Unnumbered page: "+n)
             pages.append((int(m.group(1)),z.read(n)))
         pages.sort()
