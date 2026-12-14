@@ -1,0 +1,4 @@
+.canva-tokens.json
+.env
+.env.*
+__pycache__/

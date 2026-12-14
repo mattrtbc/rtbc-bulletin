@@ -1,0 +1,36 @@
+name: Validate Canva automation (no credentials)
+on:
+  pull_request:
+    paths:
+      - 'scripts/canva_sync.py'
+      - '.github/workflows/canva-sync.yml'
+      - '.github/workflows/canva-validate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check automation
+        run: python -m py_compile scripts/canva_sync.py scripts/canva_authorize.py build_announcements.py
+      - name: Validate design name and dates without accessing Canva
+        env:
+          CANVA_CLIENT_ID: test
+          CANVA_CLIENT_SECRET: test
+          CANVA_REFRESH_TOKEN: test
+        run: |
+          python - <<'PY'
+          import datetime as dt
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("canva_sync","scripts/canva_sync.py")
+          m=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(m)
+          assert m.target_date("26 Video 12.13")==dt.date(2026,12,13)
+          assert m.target_date("26 Video 12.06")==dt.date(2026,12,6)
+          assert m.target_date("Church Livestream") is None
+          assert m.target_date("26 Video 12.14") is None
+          assert m.target_date("26 Video 12.20") is None
+          print("Date and naming tests passed")
+          PY
