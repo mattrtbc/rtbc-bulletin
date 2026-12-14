@@ -29,6 +29,7 @@ jobs:
       - name: Download latest Canva announcement slides
         if: env.SKIP_SYNC != 'true'
         env:
+          CANVA_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           CANVA_CLIENT_ID: ${{ secrets.CANVA_CLIENT_ID }}
           CANVA_CLIENT_SECRET: ${{ secrets.CANVA_CLIENT_SECRET }}
           CANVA_REFRESH_TOKEN: ${{ secrets.CANVA_REFRESH_TOKEN }}
