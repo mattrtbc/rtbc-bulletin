@@ -127,6 +127,9 @@ jobs:
           )
           PY
 
+      - name: Build mobile announcements
+        run: python3 build_announcements.py
+
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
