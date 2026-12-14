@@ -1,0 +1,96 @@
+"""Build the mobile announcement viewer from an approved, dated Canva export.
+
+Place all PNG/JPG pages in announcements/YYYY-MM-DD/ or upload a ZIP to
+announcements/YYYY-MM-DD.zip. Only upload finished, public announcements.
+"""
+import datetime as dt
+import html
+import json
+import re
+import shutil
+import zipfile
+from pathlib import Path
+
+ROOT = Path("announcements")
+SITE = Path("_site")
+MAX_BYTES = 150 * 1024 * 1024
+
+def date_of(path):
+    try:
+        d = dt.date.fromisoformat(path.stem if path.is_file() else path.name)
+        return d if d.isoformat() == (path.stem if path.is_file() else path.name) else None
+    except ValueError:
+        return None
+
+def page_no(name):
+    match = re.search(r"(\d+)$", Path(name).stem)
+    if not match:
+        raise ValueError(f"No page number at end of {name}")
+    return int(match.group(1))
+
+def load_pages(path):
+    def eligible(name):
+        p = Path(name)
+        return p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} and not any(x.startswith(".") or x == "__MACOSX" for x in p.parts)
+    if path.is_dir():
+        files = [p for p in path.iterdir() if p.is_file() and eligible(p.name)]
+        if sum(p.stat().st_size for p in files) > MAX_BYTES:
+            raise ValueError("Export is too large")
+        pages = [(page_no(p.name), p.suffix.lower(), p.read_bytes()) for p in files]
+    else:
+        with zipfile.ZipFile(path) as z:
+            files = [p for p in z.infolist() if not p.is_dir() and eligible(p.filename)]
+            if sum(p.file_size for p in files) > MAX_BYTES:
+                raise ValueError("Export is too large")
+            pages = [(page_no(p.filename), Path(p.filename).suffix.lower(), z.read(p)) for p in files]
+    pages.sort(key=lambda x: x[0])
+    if not pages or [x[0] for x in pages] != list(range(1, len(pages)+1)):
+        raise ValueError("Pages must be numbered consecutively from 1 with no duplicates")
+    for n, ext, data in pages:
+        valid = (ext == ".png" and data.startswith(b"\x89PNG\r\n\x1a\n")) or (ext in (".jpg", ".jpeg") and data.startswith(b"\xff\xd8\xff")) or (ext == ".webp" and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        if not valid:
+            raise ValueError(f"Page {n} is not a valid {ext} image")
+    return pages
+
+candidates = sorted([(date_of(p), p) for p in ROOT.iterdir() if (p.is_dir() or p.suffix.lower() == ".zip") and date_of(p)] if ROOT.exists() else [], key=lambda x: (x[0], x[1].is_dir()), reverse=True)
+urls = []
+label = ""
+for date, path in candidates:
+    try:
+        pages = load_pages(path)
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        print(f"::warning::Ignoring {path}: {exc}")
+        continue
+    output = SITE / "announcement-images" / date.isoformat()
+    output.mkdir(parents=True, exist_ok=True)
+    for n, ext, data in pages:
+        name = f"{n:03d}{ext}"
+        (output / name).write_bytes(data)
+        urls.append(f"announcement-images/{date.isoformat()}/{name}")
+    label = date.strftime("%B %d, %Y")
+    break
+
+slides = "".join(f'<button class="slide" aria-label="Enlarge announcement {i+1}" data-index="{i}"><img src="{html.escape(url)}" alt="Announcement slide {i+1}" loading="{"eager" if i < 2 else "lazy"}" width="1920" height="1080"></button>' for i,url in enumerate(urls))
+if not urls:
+    slides = '<p class="notice">The announcement slides have not been uploaded yet. The printable bulletin is available below.</p>'
+template = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RTBC Weekly Announcements</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:#fff;color:#172033;font-family:system-ui,sans-serif}main{max-width:960px;margin:auto;padding:4px}.slide{display:block;border:0;padding:0;margin:0 0 6px;background:white;width:100%;cursor:zoom-in}.slide img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#f4f5f6}.footer,.notice{padding:16px;text-align:center;line-height:1.5}.footer a{color:#174477}.footer small{display:block;color:#606975;margin-top:6px}dialog{border:0;padding:0;margin:0;max-width:none;max-height:none;width:100%;height:100%;height:100dvh;background:white;color:#172033}dialog::backdrop{background:white}.viewer{height:100%;display:flex;flex-direction:column}.bar{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:8px;border-bottom:1px solid #ddd}button.control{font:inherit;min-height:44px;min-width:44px;padding:8px 12px;border:1px solid #ccc;background:white;color:#172033;border-radius:6px}button:disabled{opacity:.4}.pan{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}.pan img{display:block;max-width:none;height:auto;margin:0 auto}body.enlarged{overflow:hidden}
+</style></head><body><main>
+SLIDES
+<footer class="footer"><a href="latest.pdf">Printable bulletin (PDF)</a><small>DATE</small></footer>
+</main><dialog id="dialog" aria-label="Enlarged announcement"><div class="viewer"><div class="bar"><button class="control" id="prev" aria-label="Previous slide">‹</button><span id="counter" aria-live="polite"></span><button class="control" id="next" aria-label="Next slide">›</button><button class="control" id="minus" aria-label="Zoom out">−</button><button class="control" id="fit">Fit</button><button class="control" id="plus" aria-label="Zoom in">+</button><button class="control" id="close">Close</button></div><div class="pan" id="pan"><img id="large" alt=""></div></div></dialog>
+<script>
+const urls=URLS;const $=id=>document.getElementById(id);let index=0,zoom=1;
+function resize(){ $('large').style.width=Math.max(1,$('pan').clientWidth)*zoom+'px'; }
+function show(i){index=i;zoom=1;$('large').src=urls[i];$('large').alt='Announcement slide '+(i+1);$('counter').textContent=(i+1)+' / '+urls.length;$('prev').disabled=i===0;$('next').disabled=i===urls.length-1;if(!$('dialog').open){$('dialog').showModal();document.body.classList.add('enlarged')} $('pan').scrollTo(0,0);requestAnimationFrame(resize)}
+function adjust(z){zoom=Math.max(1,Math.min(4,z));resize()}
+document.querySelectorAll('.slide').forEach(b=>b.addEventListener('click',()=>show(Number(b.dataset.index))));
+$('prev').onclick=()=>{if(index>0)show(index-1)};$('next').onclick=()=>{if(index<urls.length-1)show(index+1)};$('minus').onclick=()=>adjust(zoom/1.5);$('plus').onclick=()=>adjust(zoom*1.5);$('fit').onclick=()=>adjust(1);$('close').onclick=()=>$('dialog').close();$('dialog').addEventListener('close',()=>document.body.classList.remove('enlarged'));window.addEventListener('resize',()=>{if($('dialog').open)resize()});
+</script></body></html>"""
+SITE.mkdir(exist_ok=True)
+# Replace placeholders in one pass to avoid replacing inside slide markup.
+tokens = {"SLIDES": slides, "DATE": html.escape(label), "URLS": json.dumps(urls)}
+(SITE / "announcements.html").write_text(re.sub(r"\b(SLIDES|DATE|URLS)\b", lambda m: tokens[m.group()], template), encoding="utf-8")
+print(f"Built announcements.html with {len(urls)} slides ({label or 'no approved export'})")
