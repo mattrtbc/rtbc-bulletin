@@ -99,24 +99,35 @@ def main():
         time.sleep(4)
     else:raise RuntimeError("Canva export timed out")
     urls=status.get("urls",[])
-    if len(urls)!=1:raise RuntimeError("Expected one ZIP URL for multi-page export")
-    with urllib.request.urlopen(urls[0],timeout=120) as r:
-        data=r.read(150*1024*1024+1)
-    if len(data)>150*1024*1024:raise RuntimeError("Export exceeds size limit")
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        names=[n for n in z.namelist() if n.lower().endswith(".png") and not n.startswith("__MACOSX/")]
-        if not names:raise RuntimeError("No PNG pages in export")
-        pages=[]
-        for n in names:
-            m=re.search(r"(\d+)$",Path(n).stem)
-            if not m:raise RuntimeError("Unnumbered page: "+n)
-            pages.append((int(m.group(1)),z.read(n)))
-        pages.sort()
-        if [n for n,_ in pages]!=list(range(1,len(pages)+1)):
-            raise RuntimeError("Nonconsecutive Canva page numbering")
-        dest.parent.mkdir(exist_ok=True)
-        with zipfile.ZipFile(dest,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as out:
-            for n,b in pages:out.writestr(f"{n}.png",b)
+    if not urls:raise RuntimeError("Canva export returned no download URLs")
+    pages=[]
+    total=0
+    for url in urls:
+        with urllib.request.urlopen(url,timeout=120) as r:
+            data=r.read(150*1024*1024+1)
+        total+=len(data)
+        if total>150*1024*1024:raise RuntimeError("Export exceeds size limit")
+        if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            # Canva can return one PNG URL per design page.
+            pages.append(data)
+        elif zipfile.is_zipfile(io.BytesIO(data)):
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                names=[n for n in z.namelist() if n.lower().endswith(".png") and not n.startswith("__MACOSX/")]
+                def page_key(name):
+                    match=re.search(r"(\\d+)$",Path(name).stem)
+                    return int(match.group(1)) if match else 999999
+                names.sort(key=page_key)
+                for name in names:
+                    png=z.read(name)
+                    if not png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                        raise RuntimeError("Invalid PNG in Canva ZIP")
+                    pages.append(png)
+        else:
+            raise RuntimeError("Canva export returned an unsupported file type")
+    if not pages:raise RuntimeError("No PNG pages in export")
+    dest.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(dest,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as out:
+        for n,b in enumerate(pages,1):out.writestr(f"{n}.png",b)
     print(f"Exported {len(pages)} pages from {design['title']} to {dest}")
 
 if __name__=="__main__":main()
