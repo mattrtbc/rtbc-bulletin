@@ -1,6 +1,11 @@
 name: Sync Canva weekly announcements
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Test Canva export without publishing'
+        type: boolean
+        default: true
   schedule:
     # 8 AM Eastern, including daylight saving changes; local-time gate below.
     - cron: '0 12 * * 0'
@@ -29,8 +34,18 @@ jobs:
           CANVA_REFRESH_TOKEN: ${{ secrets.CANVA_REFRESH_TOKEN }}
           CANVA_SECRET_UPDATE_TOKEN: ${{ secrets.CANVA_SECRET_UPDATE_TOKEN }}
         run: python scripts/canva_sync.py
-      - name: Commit new slides to repository
+      - name: Validate exported slides
         if: env.SKIP_SYNC != 'true'
+        run: python -m py_compile build_announcements.py && python build_announcements.py
+      - name: Upload test export for review
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: canva-test-export
+          path: announcements/*.zip
+          retention-days: 3
+      - name: Commit new slides to repository
+        if: env.SKIP_SYNC != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
         run: |
           if [ -n "$(git status --porcelain -- announcements/)" ]; then
             git config user.name "github-actions[bot]"
