@@ -22,7 +22,8 @@ def request(url, method="GET", payload=None, headers=None):
     data=None if payload is None else json.dumps(payload).encode()
     if data is not None: h["Content-Type"]="application/json"
     with urllib.request.urlopen(urllib.request.Request(url,data=data,headers=h,method=method),timeout=60) as r:
-        return json.load(r)
+        raw=r.read()
+        return json.loads(raw) if raw.strip() else {}
 
 def github(url, method="GET", payload=None):
     return request("https://api.github.com"+url,method,payload,{
@@ -83,7 +84,7 @@ def main():
         return
     date,design=max(candidates,key=lambda x:x[0])
     dest=Path("announcements")/(date.isoformat()+".zip")
-    if dest.exists():
+    if dest.exists() and os.environ.get("CANVA_DRY_RUN") != "true":
         print(f"{dest} already exists; no changes")
         return
     design_id=design["id"]
