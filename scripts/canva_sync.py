@@ -104,7 +104,9 @@ def main():
     total=0
     for url in urls:
         with urllib.request.urlopen(url,timeout=120) as r:
+            content_type=r.headers.get("Content-Type","unknown")
             data=r.read(150*1024*1024+1)
+        print(f"Canva download: content_type={content_type}, bytes={len(data)}, signature={data[:12].hex()}",flush=True)
         total+=len(data)
         if total>150*1024*1024:raise RuntimeError("Export exceeds size limit")
         if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
@@ -123,7 +125,7 @@ def main():
                         raise RuntimeError("Invalid PNG in Canva ZIP")
                     pages.append(png)
         else:
-            raise RuntimeError("Canva export returned an unsupported file type")
+            raise RuntimeError(f"Canva export returned unsupported file type ({content_type}; signature {data[:12].hex()})")
     if not pages:raise RuntimeError("No PNG pages in export")
     dest.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(dest,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as out:
