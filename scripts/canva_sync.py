@@ -109,19 +109,19 @@ def main():
         print(f"Canva download: content_type={content_type}, bytes={len(data)}, signature={data[:12].hex()}",flush=True)
         total+=len(data)
         if total>150*1024*1024:raise RuntimeError("Export exceeds size limit")
-        if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
             # Canva can return one PNG URL per design page.
             pages.append(data)
         elif zipfile.is_zipfile(io.BytesIO(data)):
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 names=[n for n in z.namelist() if n.lower().endswith(".png") and not n.startswith("__MACOSX/")]
                 def page_key(name):
-                    match=re.search(r"(\\d+)$",Path(name).stem)
+                    match=re.search(r"(\d+)$",Path(name).stem)
                     return int(match.group(1)) if match else 999999
                 names.sort(key=page_key)
                 for name in names:
                     png=z.read(name)
-                    if not png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
                         raise RuntimeError("Invalid PNG in Canva ZIP")
                     pages.append(png)
         else:
