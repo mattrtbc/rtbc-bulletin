@@ -268,5 +268,19 @@ carousel_tokens = {
     re.sub(r"\b(DATE_LABEL|FIRST_SLIDE|CAROUSEL_CONTROLS|CAROUSEL_URLS)\b",
            lambda m: carousel_tokens[m.group()], carousel_template),
     encoding="utf-8"
+    
+# Publish announcement image list for the native WordPress Divi slider.
+manifest = {
+    "date": label,
+    "images": [
+        "https://mattrtbc.github.io/rtbc-bulletin/" + url
+        for url in urls
+    ]
+}
+
+(SITE / "announcements-manifest.json").write_text(
+    json.dumps(manifest, indent=2),
+    encoding="utf-8"
+)
 )
 print(f"Built events-carousel.html with {len(urls)} slides")
