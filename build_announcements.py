@@ -94,3 +94,58 @@ SITE.mkdir(exist_ok=True)
 tokens = {"SLIDES": slides, "DATE": html.escape(label), "URLS": json.dumps(urls)}
 (SITE / "announcements.html").write_text(re.sub(r"\b(SLIDES|DATE|URLS)\b", lambda m: tokens[m.group()], template), encoding="utf-8")
 print(f"Built announcements.html with {len(urls)} slides ({label or 'no approved export'})")
+
+
+# A separate, responsive gallery for the public WordPress Events page.
+# It uses the same approved export and image paths as the app viewer.
+grid_cards = "\n".join(
+    f'<a href="{html.escape(url, quote=True)}" target="_blank" rel="noopener" '
+    f'aria-label="Open announcement slide {i + 1} in a new tab">'
+    f'<img src="{html.escape(url, quote=True)}" alt="Announcement slide {i + 1}" '
+    f'width="1920" height="1080" loading="{"eager" if i < 3 else "lazy"}" decoding="async"></a>'
+    for i, url in enumerate(urls)
+)
+if not grid_cards:
+    grid_cards = '<p class="empty">Weekly announcements are not available yet. <a href="latest.pdf" target="_blank" rel="noopener">View the printable bulletin.</a></p>'
+grid_template = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTBC Weekly Announcements</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#263244;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:auto;padding:12px 6px 20px}
+header{text-align:center;margin-bottom:20px}h1{margin:0;font-size:clamp(1.5rem,3vw,2rem);line-height:1.25;font-weight:700}
+header p{margin:.4rem 0 0;color:#5e6672}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.grid>a{display:block;overflow:hidden;border:1px solid #e4e6eb;border-radius:6px;background:#f5f6f8;text-decoration:none}
+.grid>a:focus-visible{outline:3px solid #174477;outline-offset:3px}
+.grid img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
+.empty{grid-column:1/-1;text-align:center}
+footer{text-align:center;margin-top:20px}a{color:#174477}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+@media(max-width:540px){.grid{grid-template-columns:1fr;gap:12px}main{padding:8px 2px 16px}}
+</style></head><body><main>
+<header><h1>Weekly Announcements</h1><p>DATE_LABEL</p></header>
+<div class="grid">GRID_CARDS</div>
+<footer><a href="latest.pdf" target="_blank" rel="noopener">Printable bulletin (PDF)</a></footer>
+</main><script>
+const parentOrigins = ["https://ripleytabernacle.com","https://www.ripleytabernacle.com"];
+const main = document.querySelector("main");
+function sendSize(){
+  if(window.parent === window) return;
+  const height=Math.ceil(main.getBoundingClientRect().height);
+  parentOrigins.forEach(origin => window.parent.postMessage({type:"rtbc-announcements-size",height},origin));
+}
+window.addEventListener("message",event=>{
+  if(event.source===window.parent && parentOrigins.includes(event.origin) && event.data?.type==="rtbc-announcements-size-request") sendSize();
+});
+window.addEventListener("load",sendSize);
+window.addEventListener("resize",sendSize);
+if("ResizeObserver" in window) new ResizeObserver(sendSize).observe(main);
+sendSize();
+</script></body></html>"""
+grid_tokens = {"DATE_LABEL": html.escape(label), "GRID_CARDS": grid_cards}
+(SITE / "events-announcements.html").write_text(
+    re.sub(r"\b(DATE_LABEL|GRID_CARDS)\b", lambda m: grid_tokens[m.group()], grid_template),
+    encoding="utf-8"
+)
+print(f"Built events-announcements.html with {len(urls)} slides")
