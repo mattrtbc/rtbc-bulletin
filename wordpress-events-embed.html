@@ -1,0 +1,22 @@
+<!-- Add this to a Divi Code module in the weekly graphics section of the Events page. Keep service times and calendar sections. -->
+<iframe id="rtbc-weekly-announcements" title="Weekly announcements" src="https://mattrtbc.github.io/rtbc-bulletin/events-announcements.html" style="display:block;width:100%;height:650px;border:0;" allowfullscreen></iframe>
+<script>
+(function() {
+  const frame = document.getElementById("rtbc-weekly-announcements");
+  if (!frame) return;
+  const origin = "https://mattrtbc.github.io";
+  window.addEventListener("message", function(event) {
+    if (event.origin !== origin || event.source !== frame.contentWindow) return;
+    const data = event.data;
+    if (!data || data.type !== "rtbc-announcements-size" ||
+        !Number.isFinite(data.height) || data.height < 100 || data.height > 50000) return;
+    frame.style.height = Math.ceil(data.height) + "px";
+  });
+  function requestSize() {
+    if (frame.contentWindow) frame.contentWindow.postMessage({type:"rtbc-announcements-size-request"}, origin);
+  }
+  frame.addEventListener("load", requestSize);
+  requestSize();
+})();
+</script>
+<noscript><p><a href="https://mattrtbc.github.io/rtbc-bulletin/events-announcements.html">View the weekly announcements</a></p></noscript>
