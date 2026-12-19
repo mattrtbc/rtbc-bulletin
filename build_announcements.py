@@ -149,3 +149,124 @@ grid_tokens = {"DATE_LABEL": html.escape(label), "GRID_CARDS": grid_cards}
     encoding="utf-8"
 )
 print(f"Built events-announcements.html with {len(urls)} slides")
+
+
+# A slideshow version for the Events page, independent of the app and grid.
+carousel_image = (
+    f'<a class="slide-link" id="slide-link" href="{html.escape(urls[0], quote=True)}" '
+    'target="_blank" rel="noopener" aria-label="Open announcement slide 1 in a new tab">'
+    f'<img id="slide-image" src="{html.escape(urls[0], quote=True)}" alt="Announcement slide 1" '
+    'width="1920" height="1080" fetchpriority="high"></a>'
+    if urls else '<p class="empty">Weekly announcements are not available yet. Please check the printable bulletin below.</p>'
+)
+carousel_controls = """
+<div class="controls">
+  <button id="previous" type="button" aria-label="Previous announcement">‹</button>
+  <span id="counter" aria-live="off">1 / TOTAL_SLIDES</span>
+  <button id="next" type="button" aria-label="Next announcement">›</button>
+  <button id="toggle" type="button" aria-label="Pause automatic rotation">Pause</button>
+</div>""" if len(urls) > 1 else ""
+carousel_template = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTBC Weekly Announcements</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#263244;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:auto;padding:12px 6px 18px}
+header{text-align:center;margin-bottom:18px}h1{margin:0;font-size:clamp(1.5rem,3vw,2rem);line-height:1.25;font-weight:700}
+header p{margin:.35rem 0 0;color:#5e6672}
+.stage{position:relative;background:#f6f7f9;border-radius:6px;overflow:hidden;touch-action:pan-y}
+.slide-link,.slide-link img{display:block;width:100%;height:auto}
+.slide-link img{aspect-ratio:16/9;object-fit:contain}
+.slide-link:focus-visible{outline:3px solid #174477;outline-offset:-3px}
+.controls{display:flex;align-items:center;justify-content:center;gap:10px;padding-top:10px}
+.controls button{font:inherit;color:#263244;background:white;border:1px solid #d5dae0;border-radius:6px;min-height:44px;padding:7px 15px;cursor:pointer}
+.controls button:first-child,.controls button:nth-child(3){font-size:1.7rem;line-height:1;min-width:44px;padding:5px 12px}
+.controls button:hover{background:#eef2f6}
+.controls button:focus-visible{outline:3px solid #174477;outline-offset:2px}
+#counter{min-width:58px;text-align:center;font-variant-numeric:tabular-nums}
+.empty{text-align:center;padding:24px 12px;margin:0}
+footer{text-align:center;margin-top:14px}a{color:#174477}
+@media(max-width:540px){main{padding:8px 2px 12px}.controls{gap:6px}header{margin-bottom:12px}}
+</style></head><body><main>
+<header><h1>Weekly Announcements</h1><p>DATE_LABEL</p></header>
+<section id="carousel" role="region" aria-roledescription="carousel" aria-label="Weekly announcement slides">
+<div class="stage" id="stage">FIRST_SLIDE</div>
+CAROUSEL_CONTROLS
+</section>
+<footer><a href="latest.pdf" target="_blank" rel="noopener">Printable bulletin (PDF)</a></footer>
+</main><script>
+const slides=CAROUSEL_URLS;
+if(slides.length>1){
+  const carousel=document.getElementById("carousel"),stage=document.getElementById("stage");
+  const img=document.getElementById("slide-image"),link=document.getElementById("slide-link");
+  const counter=document.getElementById("counter"),toggle=document.getElementById("toggle");
+  const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
+  let index=0,playing=!motion.matches,timer=null,hovered=false,focused=false,start=null,suppressClick=false;
+  function updateToggle(){
+    toggle.textContent=playing?"Pause":"Play";
+    toggle.setAttribute("aria-label",playing?"Pause automatic rotation":"Play automatic rotation");
+    counter.setAttribute("aria-live",playing?"off":"polite");
+  }
+  function schedule(){
+    clearTimeout(timer);
+    if(playing&&!hovered&&!focused&&!document.hidden) timer=setTimeout(()=>show(index+1),8000);
+  }
+  function show(i){
+    index=(i+slides.length)%slides.length;
+    img.src=slides[index];
+    img.alt="Announcement slide "+(index+1);
+    link.href=slides[index];
+    link.setAttribute("aria-label","Open announcement slide "+(index+1)+" in a new tab");
+    counter.textContent=(index+1)+" / "+slides.length;
+    const preload=new Image();
+    preload.src=slides[(index+1)%slides.length];
+    schedule();
+  }
+  function manual(i){playing=false;updateToggle();show(i)}
+  document.getElementById("previous").onclick=()=>manual(index-1);
+  document.getElementById("next").onclick=()=>manual(index+1);
+  toggle.onclick=()=>{playing=!playing;updateToggle();schedule()};
+  carousel.addEventListener("mouseenter",()=>{hovered=true;schedule()});
+  carousel.addEventListener("mouseleave",()=>{hovered=false;schedule()});
+  carousel.addEventListener("focusin",()=>{focused=true;schedule()});
+  carousel.addEventListener("focusout",event=>{if(!carousel.contains(event.relatedTarget)){focused=false;schedule()}});
+  carousel.addEventListener("keydown",event=>{
+    if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();manual(index+(event.key==="ArrowLeft"?-1:1))}
+  });
+  stage.addEventListener("touchstart",event=>{start=event.touches.length===1?{x:event.touches[0].clientX,y:event.touches[0].clientY}:null}, {passive:true});
+  stage.addEventListener("touchend",event=>{
+    if(!start)return;const t=event.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;start=null;
+    if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.3){suppressClick=true;manual(index+(dx<0?1:-1));setTimeout(()=>suppressClick=false,400)}
+  },{passive:true});
+  stage.addEventListener("click",event=>{if(suppressClick){event.preventDefault();suppressClick=false}});
+  document.addEventListener("visibilitychange",schedule);
+  motion.addEventListener("change",event=>{if(event.matches){playing=false;updateToggle();schedule()}});
+  updateToggle();show(0);
+}
+const parentOrigins=["https://ripleytabernacle.com","https://www.ripleytabernacle.com"];
+const main=document.querySelector("main");
+function sendSize(){
+  if(window.parent===window)return;
+  const height=Math.ceil(main.getBoundingClientRect().height);
+  parentOrigins.forEach(origin=>window.parent.postMessage({type:"rtbc-announcements-size",height},origin));
+}
+window.addEventListener("message",event=>{
+  if(event.source===window.parent&&parentOrigins.includes(event.origin)&&event.data?.type==="rtbc-announcements-size-request")sendSize();
+});
+window.addEventListener("load",sendSize);
+window.addEventListener("resize",sendSize);
+if("ResizeObserver" in window)new ResizeObserver(sendSize).observe(main);
+sendSize();
+</script></body></html>"""
+carousel_tokens = {
+    "DATE_LABEL": html.escape(label),
+    "FIRST_SLIDE": carousel_image,
+    "CAROUSEL_CONTROLS": carousel_controls.replace("TOTAL_SLIDES", str(len(urls))),
+    "CAROUSEL_URLS": json.dumps(urls),
+}
+(SITE / "events-carousel.html").write_text(
+    re.sub(r"\b(DATE_LABEL|FIRST_SLIDE|CAROUSEL_CONTROLS|CAROUSEL_URLS)\b",
+           lambda m: carousel_tokens[m.group()], carousel_template),
+    encoding="utf-8"
+)
+print(f"Built events-carousel.html with {len(urls)} slides")
