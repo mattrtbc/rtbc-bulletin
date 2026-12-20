@@ -6,7 +6,7 @@ on:
         description: 'Test Canva export without publishing'
         type: boolean
         default: true
-   schedule:
+  schedule:
     - cron: '5 8 * * 0'
       timezone: 'America/New_York'
 permissions:
