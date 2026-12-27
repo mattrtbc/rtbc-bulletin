@@ -7,8 +7,17 @@ on:
         type: boolean
         default: true
   schedule:
+    - cron: '35 7 * * 0'
+      timezone: 'America/New_York'
     - cron: '5 8 * * 0'
       timezone: 'America/New_York'
+    - cron: '35 8 * * 0'
+      timezone: 'America/New_York'
+    - cron: '5 9 * * 0'
+      timezone: 'America/New_York'
+concurrency:
+  group: canva-weekly-announcements
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
